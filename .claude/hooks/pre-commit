@@ -1,0 +1,36 @@
+#!/bin/bash
+# Pre-commit Hook
+# Location: .claude/hooks/pre-commit
+# This runs automatically before every commit
+
+echo "🔍 Running pre-commit checks..."
+
+# 1. GitNexus — detect what changed and check blast radius
+echo "→ Running GitNexus change detection..."
+npx gitnexus detect_changes --scope=all
+
+# 2. Block commits with secrets
+echo "→ Checking for secrets..."
+if git diff --cached | grep -iE "(api_key|secret|password|token)\s*=\s*['\"][^'\"]+['\"]"; then
+  echo "❌ BLOCKED: Possible secret detected in staged files."
+  echo "   Remove secrets and use environment variables instead."
+  exit 1
+fi
+
+# 3. Block direct commits to main/master
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
+  echo "❌ BLOCKED: Direct commits to $BRANCH are not allowed."
+  echo "   Create a feature branch instead."
+  exit 1
+fi
+
+# 4. Run lint
+echo "→ Running lint..."
+pnpm lint
+if [ $? -ne 0 ]; then
+  echo "❌ BLOCKED: Lint errors found. Fix before committing."
+  exit 1
+fi
+
+echo "✅ All pre-commit checks passed."
