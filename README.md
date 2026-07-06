@@ -4,15 +4,22 @@ A desktop sticky notes application that improves upon Microsoft's Sticky Notes b
 
 ## Features
 
-- 🏷️ **Alt+Tab Friendly**: Doesn't clutter your Alt+Tab window switching
-- 🔧 **System Tray Access**: Always accessible via the system tray icon
-- 📝 **Rich Text Editing**: Clean, distraction-free note editing
-- 🎨 **Color Themes**: Multiple note colors (yellow, pink, green, blue, purple, orange)
-- 📌 **Always on Top**: Pin notes to stay visible above other windows
-- 🔄 **Auto-Save**: Notes are automatically saved as you type
-- ⚡ **Lightweight**: Built with Electron, React, and Tailwind CSS
+- 🏷️ **Alt+Tab Friendly**: Notes are hidden from the taskbar and Alt+Tab switching
+- 🔧 **System Tray Access**: New note, show all, autostart, and quit from the tray icon
+- 📝 **Text & Checklist Modes**: Toggle any note between free text and a checklist
+- 🎨 **Color Themes**: Six note colors (yellow, pink, green, blue, purple, orange)
+- 📌 **Always on Top**: Pin individual notes above other windows
+- 🔄 **Auto-Save**: Content, color, position, and size persist automatically
+- 🚀 **Start with Windows**: Optional autostart, toggleable from the tray menu
+- ⚡ **Lightweight**: Built with Tauri 2, React, and Tailwind CSS
 
 ## Quick Start
+
+### Prerequisites
+
+- Node.js 20+
+- pnpm
+- Rust toolchain (for Tauri)
 
 ### Development
 
@@ -20,111 +27,84 @@ A desktop sticky notes application that improves upon Microsoft's Sticky Notes b
 # Install dependencies
 pnpm install
 
-# Start development server (React + Electron)
+# Start the app in dev mode (Vite + Tauri)
 pnpm dev
 
-# Run in separate terminals for better debugging:
-pnpm dev:react  # Start Vite dev server
-pnpm dev:electron  # Start Electron with hot reload
+# Frontend only (no native window)
+pnpm dev:frontend
 ```
 
 ### Building
 
 ```bash
-# Build for production
+# Build the production bundle + installer
 pnpm build
-
-# Start production app
-pnpm start
 ```
 
 ### Testing
 
 ```bash
-# Run tests
-pnpm test
+pnpm test        # run tests (vitest)
+pnpm typecheck   # TypeScript check
+pnpm lint        # ESLint
 
-# Type checking
-pnpm typecheck
-
-# Linting
-pnpm lint
+# Rust backend
+cd src-tauri && cargo check
 ```
 
 ## Project Structure
 
 ```
-src/
-├── main/           # Electron main process
-│   ├── main.ts     # Main window management
-│   └── preload.ts  # Safe IPC bridge
-├── renderer/       # React renderer process
-│   ├── index.html  # Entry HTML
-│   ├── main.tsx    # React entry point
-│   └── styles.css  # Global styles
-├── components/     # React components
-│   ├── App.tsx     # Main app component
-│   └── StickyNote.tsx  # Individual note component
-├── lib/           # Shared utilities
-├── api/           # API handlers (future)
-└── types/         # TypeScript definitions
+src/                  # React frontend
+├── components/       # UI components
+│   ├── App.tsx       # Per-window bootstrap (loads note data)
+│   └── StickyNote.tsx# Note UI: editing, checklist, colors, controls
+├── renderer/         # Entry point (index.html, main.tsx, styles)
+├── types/            # Shared TypeScript types
+└── test/             # Vitest setup
+
+src-tauri/            # Rust backend (Tauri 2)
+├── src/lib.rs        # Tray, windows, commands, autostart
+├── src/store.rs      # Note persistence (JSON in app data dir)
+└── capabilities/     # Window permission grants
 ```
 
 ## Key Technologies
 
-- **Electron**: Desktop app framework
+- **Tauri 2**: Native desktop shell (Rust)
 - **React 18**: UI framework with hooks
 - **TypeScript**: Type-safe development
 - **Tailwind CSS**: Utility-first styling
 - **Vite**: Fast development and building
 - **pnpm**: Efficient package management
 
-## Architecture Decisions
+## Architecture
 
 ### Window Management
-- Uses `skipTaskbar: true` to hide from Alt+Tab
-- Frameless windows for clean appearance
-- System tray integration for accessibility
-- Each note is a separate Electron window
+- Each note is its own frameless, transparent Tauri webview window
+- `skip_taskbar` keeps notes out of the taskbar and Alt+Tab
+- All windows are created by the Rust backend (`new_note` command / tray menu)
+- Closing the app is prevented; it lives in the tray until Quit
 
-### Design System
-- Based on warm, minimal aesthetic
-- Optimized color palette for readability
-- Consistent 8px spacing scale
-- Mobile-first responsive approach
+### Persistence
+- Notes are stored as JSON in the app data directory (`notes.json`)
+- The frontend debounces saves (500 ms) for content, color, move, and resize
+- File writes happen on a background thread, off the IPC path
+- On launch, every saved note reopens at its last position and size
 
-### State Management
-- Local state with React hooks
-- IPC for Electron communication
-- Auto-save with debouncing
-- Future: File-based persistence
+### IPC Commands
+| Command | Purpose |
+|---|---|
+| `get_initial_data` | Load a note's saved state for its window |
+| `new_note` | Create a new note window |
+| `save_note` | Upsert a note and persist to disk |
+| `delete_note` | Remove a note and close its window |
 
 ## Development Guidelines
 
-### Code Style
-- TypeScript-first development
-- `const` by default, `let` when needed
-- ES modules with destructured imports
-- Functional components with hooks
-
-### Testing
-- Tests alongside implementation
-- Mock external services
-- Descriptive test names
-- Behavior testing over implementation
-
-### UI Development
-- Follow DESIGN.md specifications
-- Use design system tokens
-- Ensure accessibility (ARIA labels, keyboard nav)
-- Test hover, focus, and disabled states
-
-## Contributing
-
-1. Read `CLAUDE.md` for full development guidelines
-2. Follow the established code style and patterns
-3. Write tests for new functionality
-4. Update documentation for significant changes
+- Read `CLAUDE.md` for full development guidelines
+- Follow `DESIGN.md` for UI work (colors, spacing, typography)
+- Write tests alongside implementation (`*.test.tsx` next to the component)
 
 ## License
 

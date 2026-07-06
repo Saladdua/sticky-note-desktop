@@ -1,61 +1,34 @@
 import React, { useEffect, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import StickyNote from './StickyNote'
+import type { NoteData } from '../types/note'
 
 const App: React.FC = () => {
-  const [noteId] = useState(() => `note-${Date.now()}`)
-  const [isElectron, setIsElectron] = useState(false)
+  const [noteId, setNoteId] = useState('')
+  const [initialData, setInitialData] = useState<NoteData | null>(null)
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    // Check if we're running in Electron
-    setIsElectron(!!window.electronAPI)
+    const id = getCurrentWindow().label
+    setNoteId(id)
+    invoke<NoteData | null>('get_initial_data', { noteId: id })
+      .then((data) => {
+        setInitialData(data)
+        setReady(true)
+      })
+      .catch(() => setReady(true))
   }, [])
 
-  const handleContentChange = (content: string) => {
-    // Content changes are automatically saved by the StickyNote component
-    console.log('Note content changed:', content)
-  }
-
-  const handleDelete = () => {
-    // Handle note deletion
-    if (window.electronAPI) {
-      window.electronAPI.closeWindow()
-    }
-  }
-
-  if (!isElectron) {
-    // Web fallback for development
-    return (
-      <div className="h-screen w-full bg-neutral-100 flex items-center justify-center p-8">
-        <div className="max-w-md text-center">
-          <h1 className="text-2xl font-bold text-neutral-800 mb-4">
-            Sticky Notes Desktop
-          </h1>
-          <p className="text-neutral-600 mb-4">
-            This app is designed to run in Electron. Start the development server with:
-          </p>
-          <code className="bg-neutral-200 px-3 py-1 rounded text-sm">
-            pnpm dev
-          </code>
-          <div className="mt-8 max-w-xs mx-auto">
-            <StickyNote
-              id="preview-note"
-              initialContent="This is a preview of your sticky note!"
-              color="yellow"
-              onContentChange={handleContentChange}
-              onDelete={handleDelete}
-            />
-          </div>
-        </div>
-      </div>
-    )
-  }
+  if (!ready) return null
 
   return (
     <StickyNote
       id={noteId}
-      color="yellow"
-      onContentChange={handleContentChange}
-      onDelete={handleDelete}
+      initialContent={initialData?.content ?? ''}
+      color={initialData?.color ?? 'yellow'}
+      initialCreatedAt={initialData?.createdAt ?? null}
+      initialUpdatedAt={initialData?.updatedAt ? new Date(initialData.updatedAt) : null}
     />
   )
 }

@@ -2,8 +2,11 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
 
+const host = process.env.TAURI_DEV_HOST
+
 export default defineConfig({
   plugins: [react()],
+  clearScreen: false,
   root: 'src/renderer',
   base: './',
   build: {
@@ -19,12 +22,13 @@ export default defineConfig({
     alias: {
       '@': resolve(__dirname, 'src'),
       '@/components': resolve(__dirname, 'src/components'),
-      '@/lib': resolve(__dirname, 'src/lib'),
-      '@/api': resolve(__dirname, 'src/api'),
     },
   },
   server: {
     port: 5173,
     strictPort: true,
+    host: host || false,
+    hmr: host ? { protocol: 'ws', host, port: 5173 } : undefined,
+    watch: { ignored: ['**/src-tauri/**'] },
   },
 })

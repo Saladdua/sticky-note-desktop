@@ -1,54 +1,45 @@
-import React from 'react'
+/// <reference types="vitest/globals" />
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import StickyNote from './StickyNote'
 
-// Mock the electronAPI
-const mockElectronAPI = {
-  setAlwaysOnTop: vi.fn().mockResolvedValue(true),
-  closeWindow: vi.fn().mockResolvedValue(undefined),
-  minimizeWindow: vi.fn().mockResolvedValue(undefined),
-  createStickyNote: vi.fn().mockResolvedValue(undefined),
-  getWindowInfo: vi.fn().mockResolvedValue({
-    position: [100, 100] as [number, number],
-    size: [256, 256] as [number, number],
-    isAlwaysOnTop: false
-  }),
-  saveNote: vi.fn().mockResolvedValue(true),
-  loadNotes: vi.fn().mockResolvedValue([]),
-  onWindowMoved: vi.fn().mockReturnValue(() => {}),
-  onWindowResized: vi.fn().mockReturnValue(() => {})
-}
-
-// Mock window.electronAPI
-Object.defineProperty(window, 'electronAPI', {
-  value: mockElectronAPI,
-  writable: true
+const { mockInvoke, mockWindow } = vi.hoisted(() => {
+  const mockWindow = {
+    label: 'test-note',
+    setAlwaysOnTop: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    minimize: vi.fn().mockResolvedValue(undefined),
+    startResizeDragging: vi.fn().mockResolvedValue(undefined),
+    outerPosition: vi.fn().mockResolvedValue({ x: 100, y: 100 }),
+    outerSize: vi.fn().mockResolvedValue({ width: 320, height: 320 }),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    onMoved: vi.fn().mockResolvedValue(() => {}),
+  }
+  return { mockInvoke: vi.fn().mockResolvedValue(null), mockWindow }
 })
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: mockInvoke }))
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => mockWindow }))
 
 describe('StickyNote', () => {
   const defaultProps = {
     id: 'test-note',
     initialContent: '',
     color: 'yellow' as const,
-    onContentChange: vi.fn(),
-    onDelete: vi.fn()
+    onContentChange: vi.fn()
   }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   it('renders with placeholder text when content is empty', () => {
     render(<StickyNote {...defaultProps} />)
-
-    expect(screen.getByPlaceholderText('Type your note here...')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Click to start typing...')).toBeInTheDocument()
   })
 
   it('renders with initial content when provided', () => {
-    render(
-      <StickyNote
-        {...defaultProps}
-        initialContent="Test note content"
-      />
-    )
-
+    render(<StickyNote {...defaultProps} initialContent="Test note content" />)
     expect(screen.getByDisplayValue('Test note content')).toBeInTheDocument()
   })
 
@@ -56,56 +47,94 @@ describe('StickyNote', () => {
     const onContentChange = vi.fn()
     render(<StickyNote {...defaultProps} onContentChange={onContentChange} />)
 
-    const textarea = screen.getByPlaceholderText('Type your note here...')
+    const textarea = screen.getByPlaceholderText('Click to start typing...')
     fireEvent.change(textarea, { target: { value: 'New content' } })
 
     expect(onContentChange).toHaveBeenCalledWith('New content')
   })
 
-  it('applies correct color classes', () => {
-    const { rerender } = render(<StickyNote {...defaultProps} color="pink" />)
-
-    let container = document.querySelector('.bg-note-pink')
-    expect(container).toBeInTheDocument()
-
-    rerender(<StickyNote {...defaultProps} color="blue" />)
-    container = document.querySelector('.bg-note-blue')
-    expect(container).toBeInTheDocument()
+  it('applies correct color class for yellow', () => {
+    render(<StickyNote {...defaultProps} color="yellow" />)
+    expect(document.querySelector('.bg-amber-100\\/90')).toBeInTheDocument()
   })
 
-  it('handles close button click', async () => {
-    render(<StickyNote {...defaultProps} />)
-
-    const closeButton = screen.getByTitle('Close')
-    fireEvent.click(closeButton)
-
-    expect(mockElectronAPI.closeWindow).toHaveBeenCalled()
+  it('applies correct color class for blue', () => {
+    render(<StickyNote {...defaultProps} color="blue" />)
+    expect(document.querySelector('.bg-blue-100\\/90')).toBeInTheDocument()
   })
 
-  it('handles minimize button click', async () => {
+  it('closes the window when close button is clicked', () => {
     render(<StickyNote {...defaultProps} />)
-
-    const minimizeButton = screen.getByTitle('Minimize')
-    fireEvent.click(minimizeButton)
-
-    expect(mockElectronAPI.minimizeWindow).toHaveBeenCalled()
+    fireEvent.click(screen.getByTitle('Close'))
+    expect(mockWindow.close).toHaveBeenCalled()
   })
 
-  it('handles new note button click', async () => {
+  it('minimizes the window when minimize button is clicked', () => {
     render(<StickyNote {...defaultProps} />)
-
-    const newNoteButton = screen.getByTitle('New note')
-    fireEvent.click(newNoteButton)
-
-    expect(mockElectronAPI.createStickyNote).toHaveBeenCalled()
+    fireEvent.click(screen.getByTitle('Minimize'))
+    expect(mockWindow.minimize).toHaveBeenCalled()
   })
 
-  it('toggles always on top state', async () => {
+  it('invokes new_note command when new note button is clicked', () => {
     render(<StickyNote {...defaultProps} />)
+    fireEvent.click(screen.getByTitle('New note'))
+    expect(mockInvoke).toHaveBeenCalledWith('new_note')
+  })
 
-    const alwaysOnTopButton = screen.getByTitle('Enable always on top')
-    fireEvent.click(alwaysOnTopButton)
+  it('invokes delete_note command with note id when delete button is clicked', () => {
+    render(<StickyNote {...defaultProps} />)
+    fireEvent.click(screen.getByTitle('Delete note'))
+    expect(mockInvoke).toHaveBeenCalledWith('delete_note', { id: 'test-note' })
+  })
 
-    expect(mockElectronAPI.setAlwaysOnTop).toHaveBeenCalledWith(true)
+  it('toggles always on top state', () => {
+    render(<StickyNote {...defaultProps} />)
+    fireEvent.click(screen.getByTitle('Pin on top'))
+    expect(mockWindow.setAlwaysOnTop).toHaveBeenCalledWith(true)
+
+    fireEvent.click(screen.getByTitle('Unpin'))
+    expect(mockWindow.setAlwaysOnTop).toHaveBeenCalledWith(false)
+  })
+
+  describe('checklist mode', () => {
+    it('converts plain lines to checklist items when toggled', () => {
+      render(<StickyNote {...defaultProps} initialContent={'task one\ntask two'} />)
+      fireEvent.click(screen.getByTitle('Switch to checklist'))
+
+      expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+      expect(screen.getByDisplayValue('task one')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('task two')).toBeInTheDocument()
+    })
+
+    it('starts in checklist mode when content is checklist-formatted', () => {
+      render(<StickyNote {...defaultProps} initialContent={'[ ] open\n[x] done'} />)
+
+      const checkboxes = screen.getAllByRole('checkbox')
+      expect(checkboxes).toHaveLength(2)
+      expect(checkboxes[0]).not.toBeChecked()
+      expect(checkboxes[1]).toBeChecked()
+    })
+
+    it('serializes checked state back into content on toggle', () => {
+      const onContentChange = vi.fn()
+      render(
+        <StickyNote
+          {...defaultProps}
+          initialContent={'[ ] task one'}
+          onContentChange={onContentChange}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('checkbox'))
+      expect(onContentChange).toHaveBeenCalledWith('[x] task one')
+    })
+
+    it('strips checklist markers when toggled back to text', () => {
+      render(<StickyNote {...defaultProps} initialContent={'[ ] task one'} />)
+      fireEvent.click(screen.getByTitle('Switch to text'))
+
+      expect(screen.getByDisplayValue('task one')).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    })
   })
 })
